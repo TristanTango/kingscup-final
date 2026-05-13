@@ -1,0 +1,331 @@
+<?php
+require_once __DIR__ . '/../includes/functions.php';
+session_boot();
+
+if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
+    header("Location: " . APP_URL . "/login.php");
+    exit();
+}
+
+$API = 'http://127.0.0.1:8000/api';
+
+// Fetch from Laravel API
+$products = json_decode(file_get_contents("$API/products"), true) ?? [];
+$orders   = json_decode(file_get_contents("$API/orders"),   true) ?? [];
+
+// Stats
+$total_products = count($products);
+$total_orders   = count($orders);
+$pending_orders = count(array_filter($orders, fn($o) => strtolower($o['status']) === 'pending'));
+$ready_orders   = count(array_filter($orders, fn($o) => strtolower($o['status']) === 'ready'));
+
+$today       = date('Y-m-d');
+$today_sales = array_sum(array_column(
+    array_filter($orders, fn($o) => str_starts_with($o['created_at'], $today)),
+    'total'
+));
+
+// Recent orders (last 10)
+$recent_orders = array_slice(array_reverse($orders), 0, 10);
+
+// Unavailable products
+$low_stock = array_filter($products, fn($p) => $p['status'] === 'Out of Stock');
+
+// Sales trend (last 7 days)
+$trend_labels = [];
+$trend_values = [];
+for ($i = 6; $i >= 0; $i--) {
+    $date  = date('Y-m-d', strtotime("-$i days"));
+    $label = date('D', strtotime($date));
+    $total = array_sum(array_column(
+        array_filter($orders, fn($o) => str_starts_with($o['created_at'], $date)),
+        'total'
+    ));
+    $trend_labels[] = $label;
+    $trend_values[] = (float)$total;
+}
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard – King's Cup</title>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --sidebar-bg: #3B1F0F; --sidebar-w: 220px;
+            --accent: #C8A96E; --accent-light: #E8D5B0;
+            --body-bg: #F0EDE8; --surface: #FFFFFF;
+            --text-dark: #2A1A0A; --text-mid: #6B5744; --text-light: #A89282;
+            --border: #E2D9CF; --red: #E74C3C;
+            --radius: 12px; --shadow: 0 2px 12px rgba(60,30,10,.08);
+        }
+        body { font-family: 'DM Sans', sans-serif; background: var(--body-bg); color: var(--text-dark); min-height: 100vh; display: flex; }
+        .sidebar { width:var(--sidebar-w); background:var(--sidebar-bg); min-height:100vh; display:flex; flex-direction:column; position:fixed; top:0; left:0; bottom:0; z-index:100; }
+        .sidebar-brand { display:flex; align-items:center; gap:10px; padding:22px 20px 20px; border-bottom:1px solid rgba(255,255,255,.1); }
+        .sidebar-logo { width:42px; height:42px; background:var(--accent); border-radius:50%; display:flex; align-items:center; justify-content:center; font-family:'Playfair Display',serif; font-size:18px; color:var(--sidebar-bg); font-weight:700; flex-shrink:0; }
+        .sidebar-brand-text strong { display:block; color:#fff; font-size:14px; font-weight:600; }
+        .sidebar-brand-text span { font-size:11px; color:var(--accent-light); opacity:.75; }
+        .sidebar-nav { padding:20px 12px; flex:1; }
+        .nav-item { display:flex; align-items:center; gap:10px; padding:11px 14px; border-radius:8px; color:rgba(255,255,255,.65); font-size:13.5px; font-weight:500; text-decoration:none; margin-bottom:2px; transition:background .18s,color .18s; }
+        .nav-item:hover { background:rgba(255,255,255,.08); color:#fff; }
+        .nav-item.active { background:var(--accent); color:var(--sidebar-bg); font-weight:600; }
+        .sidebar-footer { padding:16px 12px; border-top:1px solid rgba(255,255,255,.1); }
+        .main { margin-left:var(--sidebar-w); flex:1; display:flex; flex-direction:column; }
+        .topbar { background:var(--body-bg); padding:18px 28px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:50; border-bottom:1px solid var(--border); }
+        .topbar-title { font-family:'Playfair Display',serif; font-size:22px; color:var(--text-dark); }
+        .topbar-right { display:flex; align-items:center; gap:14px; }
+        .date-pill { background:var(--surface); border:1px solid var(--border); border-radius:8px; padding:7px 14px; font-size:13px; color:var(--text-mid); display:flex; align-items:center; gap:6px; }
+        .content { padding:28px; flex:1; }
+        .greeting { margin-bottom:22px; }
+        .greeting h2 { font-size:24px; font-weight:600; }
+        .greeting p { font-size:13.5px; color:var(--text-mid); margin-top:3px; }
+        .stat-row { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px; }
+        .stat-card { background:var(--surface); border-radius:var(--radius); padding:18px 20px; box-shadow:var(--shadow); display:flex; flex-direction:column; gap:6px; }
+        .stat-icon { width:32px; height:32px; display:flex; align-items:center; justify-content:center; color:var(--text-mid); margin-bottom:4px; }
+        .stat-value { font-size:26px; font-weight:700; color:var(--text-dark); line-height:1; }
+        .stat-label { font-size:12px; color:var(--text-light); font-weight:500; text-transform:uppercase; letter-spacing:.4px; }
+        .mid-row { display:grid; grid-template-columns:1fr 280px; gap:20px; margin-bottom:24px; }
+        .card { background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); padding:20px; }
+        .card-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; }
+        .card-title { font-size:15px; font-weight:600; color:var(--text-dark); }
+        #salesChart { width:100% !important; height:180px !important; }
+        .inv-alerts { display:flex; flex-direction:column; gap:10px; }
+        .inv-item { background:var(--accent-light); border-radius:8px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; opacity:.85; }
+        .inv-item-name { font-size:13px; font-weight:500; color:var(--text-dark); }
+        .inv-item-stock { font-size:12px; color:var(--red); font-weight:600; }
+        .inv-empty { font-size:13px; color:var(--text-light); text-align:center; padding:20px 0; }
+        .view-all-link { font-size:12px; color:var(--accent); text-decoration:none; font-weight:500; }
+        .orders-card { background:var(--surface); border-radius:var(--radius); box-shadow:var(--shadow); overflow:hidden; }
+        .orders-card .card-header { padding:18px 20px 0; }
+        table { width:100%; border-collapse:collapse; }
+        thead th { font-size:11.5px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-light); padding:10px 16px; background:var(--body-bg); text-align:left; border-bottom:1px solid var(--border); }
+        tbody tr { border-bottom:1px solid var(--border); transition:background .15s; }
+        tbody tr:last-child { border-bottom:none; }
+        tbody tr:hover { background:#FAF8F5; }
+        tbody td { padding:12px 16px; font-size:13.5px; color:var(--text-dark); }
+        .badge { display:inline-block; padding:3px 12px; border-radius:20px; font-size:12px; font-weight:600; }
+        .badge-ready     { background:#D4F5E3; color:#17864B; }
+        .badge-preparing { background:#DBEAFE; color:#1D4ED8; }
+        .badge-pending   { background:#FEF9C3; color:#854D0E; }
+        .badge-completed { background:#E5E7EB; color:#374151; }
+        .legend { display:flex; gap:14px; padding:12px 20px; border-top:1px solid var(--border); background:var(--body-bg); }
+        .legend-item { display:flex; align-items:center; gap:5px; font-size:12px; color:var(--text-light); }
+        .legend-dot { width:8px; height:8px; border-radius:50%; }
+    </style>
+</head>
+<body>
+
+<aside class="sidebar">
+    <div class="sidebar-brand">
+        <div class="sidebar-logo">K</div>
+        <div class="sidebar-brand-text">
+            <strong>King's Cup</strong>
+            <span>Admin Dashboard</span>
+        </div>
+    </div>
+    <nav class="sidebar-nav">
+        <a href="dashboard.php" class="nav-item active">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+            Dashboard
+        </a>
+        <a href="instoreorders.php" class="nav-item">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+            Instore Orders
+        </a>
+        <a href="Processedorders.php" class="nav-item">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+            Processed Orders
+        </a>
+        <a href="stocks.php" class="nav-item">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+            Stocks
+        </a>
+    </nav>
+    <div class="sidebar-footer">
+        <a href="logout.php" class="nav-item" style="color:rgba(255,255,255,.55);">
+            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+            Logout
+        </a>
+    </div>
+</aside>
+
+<div class="main">
+    <header class="topbar">
+        <span class="topbar-title">Dashboard</span>
+        <div class="topbar-right">
+            <div class="date-pill">
+                <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <?= date('M d, Y') ?>
+            </div>
+        </div>
+    </header>
+
+    <main class="content">
+        <div class="greeting">
+            <h2>Hi, Admin! ☕</h2>
+            <p>Here's what's happening at King's Cup today.</p>
+        </div>
+
+        <div class="stat-row">
+            <div class="stat-card">
+                <div class="stat-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg></div>
+                <div class="stat-value">₱<?= number_format($today_sales, 0) ?></div>
+                <div class="stat-label">Today's Sales</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg></div>
+                <div class="stat-value"><?= $total_orders ?></div>
+                <div class="stat-label">Total Orders</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+                <div class="stat-value"><?= $pending_orders ?></div>
+                <div class="stat-label">Pending Orders</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg></div>
+                <div class="stat-value"><?= $ready_orders ?></div>
+                <div class="stat-label">Ready for Pickup</div>
+            </div>
+        </div>
+
+        <div class="mid-row">
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Sales Trend (Last 7 Days)</span>
+                </div>
+                <canvas id="salesChart"></canvas>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">Unavailable Items</span>
+                    <a href="stocks.php" class="view-all-link">View All</a>
+                </div>
+                <div class="inv-alerts">
+                    <?php if (!empty($low_stock)): ?>
+                        <?php foreach ($low_stock as $item): ?>
+                        <div class="inv-item">
+                            <span class="inv-item-name"><?= htmlspecialchars($item['name']) ?></span>
+                            <span class="inv-item-stock">Not Available</span>
+                        </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <div class="inv-empty">✅ All items are available!</div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+
+        <div class="orders-card">
+            <div class="card-header">
+                <span class="card-title">Recent Orders</span>
+            </div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Order #</th>
+                        <th>Customer</th>
+                        <th>Payment</th>
+                        <th>Ref #</th>
+                        <th>Total</th>
+                        <th>Order Status</th>
+                        <th>Received</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (!empty($recent_orders)): ?>
+                        <?php foreach ($recent_orders as $order):
+                            $status = strtolower($order['status'] ?? 'pending');
+                            $badge_class = match($status) {
+                                'ready'     => 'badge-ready',
+                                'preparing' => 'badge-preparing',
+                                'completed' => 'badge-completed',
+                                default     => 'badge-pending',
+                            };
+                        ?>
+                        <tr>
+                            <td><?= str_pad($order['id'], 3, '0', STR_PAD_LEFT) ?></td>
+<td><?= htmlspecialchars($order['customer_name'] ?? '—') ?></td>
+<td><?= htmlspecialchars($order['payment_method'] ?? '—') ?></td>
+<td>
+    <?php if (!empty($order['reference_number'])): ?>
+        <span style="background:#E8F5E9;color:#2E7D32;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;">
+            ****<?= htmlspecialchars($order['reference_number']) ?>
+        </span>
+    <?php else: ?>
+        <span style="color:#A89282;">—</span>
+    <?php endif; ?>
+</td>
+<td>₱<?= number_format($order['total'], 2) ?></td>
+                            <td><span class="badge <?= $badge_class ?>"><?= ucfirst($status) ?></span></td>
+                            <td><?= date('M d, g:i A', strtotime($order['created_at'])) ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr><td colspan="5" style="text-align:center;padding:28px;color:var(--text-light);">No orders yet.</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+            <div class="legend">
+                <div class="legend-item"><span class="legend-dot" style="background:#F59E0B;"></span>Pending</div>
+                <div class="legend-item"><span class="legend-dot" style="background:#3B82F6;"></span>Preparing</div>
+                <div class="legend-item"><span class="legend-dot" style="background:#2ECC71;"></span>Ready</div>
+                <div class="legend-item"><span class="legend-dot" style="background:#9CA3AF;"></span>Completed</div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+const labels = <?= json_encode($trend_labels) ?>;
+const values = <?= json_encode($trend_values) ?>;
+
+const ctx  = document.getElementById('salesChart').getContext('2d');
+const grad = ctx.createLinearGradient(0, 0, 0, 180);
+grad.addColorStop(0, 'rgba(200,169,110,.35)');
+grad.addColorStop(1, 'rgba(200,169,110,0)');
+
+new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels,
+        datasets: [{
+            data: values,
+            borderColor: '#C8A96E',
+            backgroundColor: grad,
+            borderWidth: 2.5,
+            pointRadius: 4,
+            pointBackgroundColor: '#C8A96E',
+            pointBorderColor: '#fff',
+            pointBorderWidth: 2,
+            tension: 0.35,
+            fill: true,
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { display: false },
+            tooltip: {
+                backgroundColor: '#3B1F0F',
+                titleColor: '#C8A96E',
+                bodyColor: '#fff',
+                padding: 10,
+                callbacks: { label: ctx => '₱' + ctx.parsed.y.toLocaleString() }
+            }
+        },
+        scales: {
+            x: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { color: '#A89282', font: { size: 12 } } },
+            y: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { color: '#A89282', font: { size: 12 }, callback: v => '₱' + v.toLocaleString() } }
+        }
+    }
+});
+</script>
+</body>
+</html>
