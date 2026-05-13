@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 <?php
 // ============================================================
 // King's Cup Coffee - Authentication System
@@ -170,3 +171,24 @@ function auth_handle_logout(): void {
     session_destroy();
     redirect(APP_URL . '/customer/login.php');
 }
+=======
+<?php
+// includes/auth.php
+session_start();
+
+// If not logged in, boot them to login page
+if (!isset($_SESSION['user_id'])) {
+    header("Location: ../login.php");
+    exit();
+}
+
+// Optional: Function to restrict pages to Admin only
+function requireAdmin() {
+    if ($_SESSION['role'] !== 'admin') {
+        // If a customer tries to access an admin page, send them to the menu
+        header("Location: ../customer/menu.php"); 
+        exit();
+    }
+}
+?>
+>>>>>>> 95f4f187c8ad2d81ffe20c5012e6523ef6ce9c21
