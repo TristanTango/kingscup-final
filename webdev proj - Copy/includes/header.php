@@ -53,8 +53,8 @@ $user         = current_user();
             <?php if (is_logged_in()): ?>
                 <div class="user-menu">
                     <button class="user-menu-btn" id="userMenuBtn">
-                        👤 <?= h($user['username']) ?> ▾
-                    </button>
+    👤 <?= h($user['username'] ?? 'Account') ?> ▾
+</button>
                     <div class="user-dropdown" id="userDropdown">
                         <a href="<?= APP_URL ?>/customer/profile.php">Edit Profile</a>
                         <a href="<?= APP_URL ?>/customer/orders.php">Order History</a>
@@ -73,4 +73,4 @@ $user         = current_user();
 
 <?= render_flash() ?>
 
-<main class="main-content">
+<main class="main-content"></main>

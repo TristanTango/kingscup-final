@@ -44,10 +44,9 @@ function is_admin(): bool {
 }
 
 function require_login(string $redirect = ''): void {
-    session_boot();
     if (!is_logged_in()) {
-        $_SESSION['redirect_after_login'] = $_SERVER['REQUEST_URI'];
-        header('Location: ' . APP_URL . '/customer/login.php');
+        $back = $redirect ?: APP_URL . '/customer/login.php';
+        header('Location: ' . $back);
         exit;
     }
 }

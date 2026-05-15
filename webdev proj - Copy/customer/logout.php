@@ -2,10 +2,11 @@
 // ============================================================
 // King's Cup Coffee — Logout Handler
 // ============================================================
-session_start();
+require_once __DIR__ . '/../includes/functions.php';
+session_boot();
 
 // Clear all session variables
-$_SESSION = array();
+$_SESSION = [];
 
 // Delete the session cookie
 if (ini_get("session.use_cookies")) {
@@ -24,6 +25,5 @@ if (ini_get("session.use_cookies")) {
 // Destroy the session
 session_destroy();
 
-// Redirect to login page
-header("Location: login.php");
+header("Location: " . APP_URL . "/customer/index.php");
 exit;

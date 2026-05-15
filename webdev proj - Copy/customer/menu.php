@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 <?php
 // ============================================================
 // King's Cup Coffee — Menu Page
@@ -17,12 +16,11 @@ $active_slug = sanitize_string($_GET['cat'] ?? 'all');
 // Get products based on category filter
 if ($active_slug === 'all') {
     $products = db_fetch_all(
-        'SELECT p.*, c.name AS cat_name, c.slug AS cat_slug
-         FROM products p
-         JOIN categories c ON c.id = p.category_id
-         WHERE p.is_available = 1
-         ORDER BY c.sort_order, p.name'
-    );
+    'SELECT p.*, c.name AS cat_name, c.slug AS cat_slug
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     ORDER BY c.sort_order, p.name'
+);
 } else {
     // Check if category exists
     $cat = db_fetch('SELECT id FROM categories WHERE slug = ?', [$active_slug]);
@@ -44,7 +42,7 @@ if ($active_slug === 'all') {
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
-<div style="max-width: 1100px; margin: 0 auto; padding: 48px 24px;">
+<div style="max-width: 1100px; margin: 0 auto; padding: 48px 16px; overflow-x: hidden;">
     
     <!-- Menu Header -->
     <div style="margin-bottom: 32px;">
@@ -94,8 +92,8 @@ require_once __DIR__ . '/../includes/header.php';
             </a>
         </div>
     <?php else: ?>
-        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px;">
-            <?php foreach ($products as $p): ?>
+       <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px;">
+    <?php foreach ($products as $p): ?>
             <a href="product.php?id=<?= $p['id'] ?>" 
                style="background: var(--white); border-radius: 12px; overflow: hidden; 
                       box-shadow: 0 4px 20px rgba(59,31,14,0.1); text-decoration: none; 
@@ -104,10 +102,10 @@ require_once __DIR__ . '/../includes/header.php';
                onmouseout="this.style.transform=''; this.style.boxShadow='0 4px 20px rgba(59,31,14,0.1)'">
                 
                 <!-- Product Image -->
-                <div style="width: 100%; height: 200px; overflow: hidden; background: var(--cream-dark); 
+                <div style="width: 100%; height: 160px; overflow: hidden; background: var(--cream-dark); 
                             display: flex; align-items: center; justify-content: center;">
                     <?php if ($p['image_url']): ?>
-                        <img src="../assets/<?= h($p['image_url']) ?>" 
+                       <img src="../images/<?= h($p['image_url']) ?>" 
                              alt="<?= h($p['name']) ?>" 
                              style="width: 100%; height: 100%; object-fit: cover;"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
@@ -147,13 +145,19 @@ require_once __DIR__ . '/../includes/header.php';
                     <?php endif; ?>
 
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-size: 1.3rem; font-weight: 700; color: var(--brown-dark);">
-                            ₱<?= number_format($p['price'], 2) ?>
-                        </span>
-                        <span style="font-size: 0.85rem; color: var(--gold); font-weight: 600;">
-                            View Details →
-                        </span>
-                    </div>
+    <span style="font-size: 1.3rem; font-weight: 700; color: var(--brown-dark);">
+        ₱<?= number_format($p['price'], 2) ?>
+    </span>
+    <?php if ($p['is_available']): ?>
+        <span style="font-size: 0.85rem; color: var(--gold); font-weight: 600;">
+            View Details →
+        </span>
+    <?php else: ?>
+        <span style="font-size: 0.85rem; color: #991B1B; font-weight: 600; background: #FEE2E2; padding: 3px 10px; border-radius: 20px;">
+            Not Available
+        </span>
+    <?php endif; ?>
+</div>
                 </div>
             </a>
             <?php endforeach; ?>
@@ -162,52 +166,3 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
-=======
-<?php
-// customer/menu.php
-require_once 'includes/auth.php';   // Ensures user is logged in
-require_once 'includes/config.php'; // Database connection
-
-// Optional: check if they are actually a customer
-if ($_SESSION['role'] !== 'customer') {
-    header("Location: ../admin/dashboard.php");
-    exit();
-}
-
-include '../includes/customer_header.php'; 
-?>
-
-<!DOCTYPE html>
-<html>
-<head>
-    <link rel="stylesheet" href="../css/customer.css">
-    <title>Menu - Kings Cup</title>
-</head>
-<body>
-    <h1>Kings Cup Menu</h1>
-    
-    <div class="menu-container">
-        <?php
-        $sql = "SELECT * FROM products WHERE status = 'available'";
-        $result = mysqli_query($conn, $sql);
-
-        if (mysqli_num_rows($result) > 0) {
-            while($row = mysqli_fetch_assoc($result)) {
-                echo "<div class='menu-item'>";
-                echo "<h3>" . htmlspecialchars($row['item_name']) . "</h3>";
-                echo "<p>" . htmlspecialchars($row['description']) . "</p>";
-                echo "<span>₱" . number_format($row['price'], 2) . "</span>";
-                echo "<form action='../ajax/addorder.php' method='POST'>";
-                echo "<input type='hidden' name='product_id' value='".$row['id']."'>";
-                echo "<button type='submit'>Add to Order</button>";
-                echo "</form>";
-                echo "</div>";
-            }
-        } else {
-            echo "<p>No items available right now.</p>";
-        }
-        ?>
-    </div>
-</body>
-</html>
->>>>>>> 95f4f187c8ad2d81ffe20c5012e6523ef6ce9c21

@@ -1,10 +1,7 @@
-
 <?php
 // ============================================================
 // King's Cup Coffee - Edit Profile
 // ============================================================
-ini_set('display_errors', 1);
-error_reporting(E_ALL);
 require_once __DIR__ . '/../includes/functions.php';
 require_login();
 
@@ -75,6 +72,11 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <button type="submit" class="btn btn-primary btn-full">Update Profile</button>
+
+<a href="<?= APP_URL ?>/customer/logout.php" 
+   style="display:block; text-align:center; margin-top:12px; padding:12px; background:transparent; border:1px solid #E2D9CF; border-radius:8px; color:#991B1B; font-weight:600; text-decoration:none;">
+    Logout
+</a>
     </form>
 </div>
 

@@ -54,11 +54,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'verify') {
-        // For demo: mark as paid
-        db_execute(
-            'UPDATE orders SET payment_status = ?, status = ? WHERE id = ?',
-            ['Paid', 'Preparing', $order_id]
-        );
+    // Update Laravel API
+    $ch = curl_init("http://127.0.0.1:8000/api/orders/{$order_id}");
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST  => 'PUT',
+        CURLOPT_POSTFIELDS     => json_encode([
+            'payment_status' => 'Paid',
+            'status'         => 'preparing'
+        ]),
+        CURLOPT_HTTPHEADER     => [
+            'Content-Type: application/json',
+            'Accept: application/json',
+        ],
+    ]);
+    curl_exec($ch);
+    curl_close($ch);
+
+    // Also update local MySQL so Pay Now button disappears
+    db_query(
+        'UPDATE orders SET payment_status = ?, status = ? WHERE id = ? AND user_id = ?',
+        ['Paid', 'preparing', $order_id, $user['id']]
+    );
+
+    echo json_encode(['success' => true]);
+    exit;
+}
         
         db_insert(
             'INSERT INTO payments (order_id, method, status, amount, paid_at) VALUES (?, ?, ?, ?, NOW())',
@@ -68,7 +89,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         echo json_encode(['success' => true]);
         exit;
     }
-}
 
 // GET request - show payment page
 $order = db_fetch(
@@ -143,6 +163,17 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <script>
+    // Check if returning from PayMongo
+const pendingOrder = sessionStorage.getItem('pending_order_id');
+if (pendingOrder) {
+    sessionStorage.removeItem('pending_order_id');
+    // Mark as paid after returning
+    fetch('<?= APP_URL ?>/customer/payment.php?order_id=<?= $order_id ?>', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `action=verify&payment_method=Online&csrf_token=<?= csrf_token() ?>`
+    }).then(() => location.reload());
+}
 async function processPayment() {
     const btn = document.getElementById('payBtn');
     const errBox = document.getElementById('paymentError');
@@ -152,38 +183,47 @@ async function processPayment() {
     errBox.style.display = 'none';
 
     try {
-        // Try PayMongo first
-        const res = await fetch('<?= APP_URL ?>/customer/payment.php?order_id=<?= $order_id ?>', {
+        const res = await fetch('http://127.0.0.1:8000/api/create-payment', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: 'action=create_intent&csrf_token=<?= csrf_token() ?>'
+            headers: { 
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            body: JSON.stringify({
+                amount: <?= (int)($order['total'] * 100) ?>,
+                order_id: <?= $order_id ?>
+            })
         });
-        
+
         const data = await res.json();
-        
-        if (data.checkout_url) {
-            // Redirect to PayMongo checkout
-            window.location.href = data.checkout_url;
+        const checkoutUrl = data?.data?.attributes?.checkout_url;
+
+        if (checkoutUrl) {
+            // Save order_id then redirect to PayMongo
+            localStorage.setItem('paymongo_order_id', '<?= $order_id ?>');
+            window.location.href = checkoutUrl;
         } else {
-            // Fallback: mark as paid directly (for demo)
-            const verifyRes = await fetch('<?= APP_URL ?>/customer/payment.php?order_id=<?= $order_id ?>', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: 'action=verify&payment_method=Cash&csrf_token=<?= csrf_token() ?>'
-            });
-            
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-                window.location.reload();
-            }
+            errBox.textContent = 'Failed to create payment link. Try again.';
+            errBox.style.display = 'block';
+            btn.disabled = false;
+            btn.innerHTML = 'Pay ₱<?= number_format($order['total'], 2) ?>';
         }
     } catch (e) {
-        errBox.textContent = 'Payment failed. Please try again.';
+        errBox.textContent = 'Payment error. Please try again.';
         errBox.style.display = 'block';
         btn.disabled = false;
         btn.innerHTML = 'Pay ₱<?= number_format($order['total'], 2) ?>';
     }
 }
+
+// Check if returning from PayMongo
+window.addEventListener('load', function() {
+    const pendingOrderId = localStorage.getItem('paymongo_order_id');
+    if (pendingOrderId) {
+        localStorage.removeItem('paymongo_order_id');
+        window.location.href = '<?= APP_URL ?>/customer/payment_success.php?order_id=' + pendingOrderId;
+    }
+});
 </script>
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>

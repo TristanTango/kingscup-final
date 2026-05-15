@@ -1,10 +1,13 @@
-<<<<<<< HEAD
 <?php
 // ============================================================
 // King's Cup Coffee - Authentication System
 // ============================================================
 
 require_once __DIR__ . '/functions.php';
+require_once ROOT_PATH . '/vendor/autoload.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
 
 function auth_handle_login(): ?string {
     if (!csrf_verify()) return 'Invalid request. Please try again.';
@@ -16,13 +19,12 @@ function auth_handle_login(): ?string {
         return 'Username/email and password are required.';
     }
 
-    // Check if login is email or username
     $user = db_fetch(
         'SELECT * FROM users WHERE email = ? OR username = ?',
         [$login, $login]
     );
 
-    if (!$user || !password_verify($password, $user['password'] ?? $user['password_hash'] ?? '')) {
+    if (!$user || !password_verify($password, $user['password_hash'])) {
         return 'Invalid username/email or password.';
     }
 
@@ -66,10 +68,10 @@ function auth_handle_register(): ?string {
     }
 
     $hash = password_hash($password, PASSWORD_BCRYPT);
-$id = db_insert(
-    'INSERT INTO users (name, username, email, password, password_hash, role) VALUES (?, ?, ?, ?, ?, ?)',
-    [$username, $username, $email, $hash, $hash, 'customer']
-);
+    $id = db_insert(
+        'INSERT INTO users (name, username, email, password, password_hash, role) VALUES (?, ?, ?, ?, ?, ?)',
+        [$username, $username, $email, $hash, $hash, 'customer']
+    );
 
     session_regenerate_id(true);
     $_SESSION['user_id']   = $id;
@@ -91,11 +93,10 @@ function auth_handle_forgot_password(): ?string {
     $user = db_fetch('SELECT * FROM users WHERE email = ?', [$email]);
 
     if (!$user) {
-        // Don't reveal if email exists or not
         return null;
     }
 
-    $token = generate_token();
+    $token   = generate_token();
     $expires = date('Y-m-d H:i:s', strtotime('+1 hour'));
 
     db_execute(
@@ -105,20 +106,23 @@ function auth_handle_forgot_password(): ?string {
 
     $reset_link = APP_URL . '/customer/reset_password.php?token=' . $token;
 
-    // In production, send email
-    if (APP_ENV === 'development') {
-        $_SESSION['debug_reset_link'] = $reset_link;
-    } else {
-        // Send email using mail() or PHPMailer
-        $subject = 'Password Reset - ' . APP_NAME;
-        $message = "Hello {$user['username']},\n\n";
-        $message .= "Click the link below to reset your password:\n";
-        $message .= $reset_link . "\n\n";
-        $message .= "This link expires in 1 hour.\n";
-        $message .= "If you didn't request this, please ignore this email.\n\n";
-        $message .= "Best regards,\n" . APP_NAME . " Team";
+    $mail = new PHPMailer(true);
+    try {
+        $mail->isSMTP();
+        $mail->Host       = MAIL_HOST;
+        $mail->SMTPAuth   = true;
+        $mail->Username   = MAIL_USERNAME;
+        $mail->Password   = MAIL_PASSWORD;
+        $mail->SMTPSecure = 'tls';
+        $mail->Port       = MAIL_PORT;
 
-        mail($email, $subject, $message, "From: " . MAIL_FROM_ADDRESS);
+        $mail->setFrom(MAIL_FROM_ADDRESS, MAIL_FROM_NAME);
+        $mail->addAddress($email);
+        $mail->Subject = 'Password Reset - ' . APP_NAME;
+        $mail->Body    = "Hello {$user['username']},\n\nClick the link below to reset your password:\n{$reset_link}\n\nThis link expires in 1 hour.\n\nIf you didn't request this, ignore this email.\n\nBest regards,\n" . APP_NAME . " Team";
+        $mail->send();
+    } catch (Exception $e) {
+        error_log('Mailer error: ' . $mail->ErrorInfo);
     }
 
     return null;
@@ -152,8 +156,8 @@ function auth_handle_reset_password(): ?string {
 
     $hash = password_hash($password, PASSWORD_BCRYPT);
     db_execute(
-        'UPDATE users SET password = ?, password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE id = ?',
-        [$hash, $hash, $user['id']]
+        'UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE id = ?',
+        [$hash, $user['id']]
     );
 
     return null;
@@ -171,24 +175,3 @@ function auth_handle_logout(): void {
     session_destroy();
     redirect(APP_URL . '/customer/login.php');
 }
-=======
-<?php
-// includes/auth.php
-session_start();
-
-// If not logged in, boot them to login page
-if (!isset($_SESSION['user_id'])) {
-    header("Location: ../login.php");
-    exit();
-}
-
-// Optional: Function to restrict pages to Admin only
-function requireAdmin() {
-    if ($_SESSION['role'] !== 'admin') {
-        // If a customer tries to access an admin page, send them to the menu
-        header("Location: ../customer/menu.php"); 
-        exit();
-    }
-}
-?>
->>>>>>> 95f4f187c8ad2d81ffe20c5012e6523ef6ce9c21

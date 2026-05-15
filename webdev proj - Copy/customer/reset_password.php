@@ -5,6 +5,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 
 $token = $_GET['token'] ?? '';
+
 $error = '';
 $success = '';
 

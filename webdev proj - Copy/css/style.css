@@ -612,6 +612,10 @@ ul { list-style: none; }
 /* =============================================
    RESPONSIVE
    ============================================= */
+
+/* Hide mobile-only login on desktop */
+.nav-links .mobile-only-login { display: none; }
+
 @media (max-width: 900px) {
   .cards-grid { grid-template-columns: 1fr 1fr; }
   .story-section { flex-direction: column; text-align: center; gap: 36px; }
@@ -620,6 +624,7 @@ ul { list-style: none; }
 }
 
 @media (max-width: 640px) {
+  .nav-links .mobile-only-login { display: block !important; }
   .nav-links { display: none; }
   .nav-links.open {
     display: flex;
@@ -632,8 +637,9 @@ ul { list-style: none; }
     padding: 16px 24px;
     gap: 4px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+
   }
-  .btn-login { display: none; }
+  .btn-login { display: none !important; }
   .hamburger { display: block; }
   .cards-grid { grid-template-columns: 1fr; max-width: 380px; }
   .join-banner { flex-direction: column; }
@@ -641,4 +647,12 @@ ul { list-style: none; }
   .join-content { padding: 24px; }
   .join-steps { justify-content: center; }
   .footer-inner { flex-direction: column; }
+  .nav-actions { display: flex !important; }
+  .user-menu-btn { font-size: 0.72rem; padding: 6px 8px; }
+  .mobile-only-login { display: block !important; }
+}
+
+@media (max-width: 480px) {
+  .nav-inner { padding: 0 12px; }
+  .logo-text { font-size: 0.95rem; }
 }

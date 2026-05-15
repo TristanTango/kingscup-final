@@ -2,6 +2,7 @@
 // ============================================================
 // King's Cup Coffee - Database Helper Functions
 // ============================================================
+
 require_once __DIR__ . '/config.php';
 
 function db_query(string $sql, array $params = []): PDOStatement {
